@@ -1,0 +1,158 @@
+[
+  {
+    "label": "Médecin généraliste",
+    "count": 63686
+  },
+  {
+    "label": "Radiologue",
+    "count": 32394
+  },
+  {
+    "label": "Ophtalmologiste",
+    "count": 10303
+  },
+  {
+    "label": "Cardiologue",
+    "count": 10214
+  },
+  {
+    "label": "Psychiatre",
+    "count": 7159
+  },
+  {
+    "label": "Anesthésiste réanimateur",
+    "count": 6878
+  },
+  {
+    "label": "Chirurgien orthopédiste et traumatologue",
+    "count": 6625
+  },
+  {
+    "label": "Gynécologue / Obstétricien",
+    "count": 5269
+  },
+  {
+    "label": "Gastro-entérologue et hépatologue",
+    "count": 4222
+  },
+  {
+    "label": "Pédiatre",
+    "count": 3418
+  },
+  {
+    "label": "Chirurgien urologue",
+    "count": 3303
+  },
+  {
+    "label": "Oto-Rhino-Laryngologue (ORL) et chirurgien cervico-facial",
+    "count": 3245
+  },
+  {
+    "label": "Dermatologue et vénérologue",
+    "count": 2955
+  },
+  {
+    "label": "Anatomo-Cyto-Pathologiste",
+    "count": 2555
+  },
+  {
+    "label": "Chirurgien plasticien",
+    "count": 2230
+  },
+  {
+    "label": "Pneumologue",
+    "count": 2037
+  },
+  {
+    "label": "Rhumatologue",
+    "count": 1798
+  },
+  {
+    "label": "Chirurgien général",
+    "count": 1785
+  },
+  {
+    "label": "Prestataire de services et distributeur de matériel et autre fournisseur",
+    "count": 1470
+  },
+  {
+    "label": "Chirurgien viscéral",
+    "count": 1463
+  },
+  {
+    "label": "Neurologue",
+    "count": 1455
+  },
+  {
+    "label": "Néphrologue",
+    "count": 1427
+  },
+  {
+    "label": "Orthopédiste-orthésiste",
+    "count": 1190
+  },
+  {
+    "label": "Endocrinologue-diabétologue",
+    "count": 1157
+  },
+  {
+    "label": "Chirurgien vasculaire",
+    "count": 1103
+  },
+  {
+    "label": "Médecin biologiste",
+    "count": 1041
+  },
+  {
+    "label": "Chirurgien maxillo-facial et stomatologiste",
+    "count": 940
+  },
+  {
+    "label": "Neurochirurgien",
+    "count": 660
+  },
+  {
+    "label": "Chirurgien thoracique et cardio-vasculaire",
+    "count": 580
+  },
+  {
+    "label": "Spécialiste en médecine physique et de réadaptation",
+    "count": 563
+  },
+  {
+    "label": "Laboratoire",
+    "count": 323
+  },
+  {
+    "label": "Stomatologiste",
+    "count": 322
+  },
+  {
+    "label": "Spécialiste en médecine interne",
+    "count": 316
+  },
+  {
+    "label": "Chirurgien-dentiste",
+    "count": 282
+  },
+  {
+    "label": "Chirurgien infantile",
+    "count": 223
+  },
+  {
+    "label": "Gériatre",
+    "count": 220
+  },
+  {
+    "label": "Chirurgien maxillo-facial",
+    "count": 159
+  },
+  {
+    "label": "Neuropsychiatre",
+    "count": 58
+  },
+  {
+    "label": "Pharmacien",
+    "count": 34
+  }
+]
