@@ -148,17 +148,30 @@ npx tsx scripts/geocode-doctors.ts
 - **URL**: https://civtsqwekaekxqbxwqxi.supabase.co
 - **Region**: eu-west-1
 - **Table**: doctors (185k medecins, PostGIS actif)
+- **Colonnes**: id, nom, specialty, adresse, code_postal, ville, lat, lon, geom (Point), telephone, secteur
+- **Architecture**: Bounding box filtrage serveur + pointInPolygon filtrage client
+
+## Geocodage (TERMINE - 2026-07-09)
+- **Total**: 185 062 medecins
+- **Geocodes valides**: 182 100 (98.4%)
+- **Monaco (ignores)**: 273
+- **Echecs restants**: 425 (adresses introuvables)
+- **Scripts**:
+  - `scripts/geocode-batch.ts` - API BAN CSV batch (~10x plus rapide)
+  - `scripts/fix-failed-geocodes.ts` - Correction CEDEX + fallback centroide CP
+- **Duree**: ~12 minutes pour 185k medecins
 
 ## Prochaines Etapes
 1. ~~Configurer Supabase + importer 185k medecins~~ FAIT
-2. ~~Lancer geocodage progressif vers Supabase~~ EN COURS
-3. **PRIORITAIRE**: Modifier app pour lire depuis Supabase (requetes spatiales)
+2. ~~Geocodage complet vers Supabase~~ FAIT (182k geocodes, 98.4%)
+3. ~~Modifier app pour lire depuis Supabase~~ FAIT (requetes bounding box + filtrage client)
 4. Deploiement Vercel
 5. PWA optimisations (offline, install)
 
 ## Scripts
-- `npm run import-supabase` - Import initial (obsolète)
-- `npx tsx scripts/geocode-robust.ts` - Géocodage robuste avec retry/logs
+- `npm run import-supabase` - Import initial (obsolete)
+- `npx tsx scripts/geocode-robust.ts` - Geocodage classique (12 req/sec)
+- `npx tsx scripts/geocode-batch.ts` - **Geocodage batch CSV** (~150 req/sec, 10x plus rapide)
 - `npx tsx scripts/sync-existing-coords.ts` - Sync coords JSON vers Supabase
 
 ## Fichiers de progression

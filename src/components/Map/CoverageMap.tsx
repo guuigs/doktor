@@ -1,577 +1,495 @@
 'use client'
 
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState, useRef, useMemo } from 'react'
 import { MapContainer, TileLayer, useMap } from 'react-leaflet'
 import L from 'leaflet'
-import { createClient } from '@supabase/supabase-js'
+import 'leaflet.heat'
+import { supabase } from '@/lib/supabase'
 import 'leaflet/dist/leaflet.css'
+import { LogoSmall } from '@/components/layout/Header'
 
-const SUPABASE_URL = 'https://civtsqwekaekxqbxwqxi.supabase.co'
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNpdnRzcXdla2Fla3hxYnh3cXhpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI5OTk3MzAsImV4cCI6MjA5ODU3NTczMH0.LkTsu9tGUor-qWvpFrbp-b-AerwbsHe3M3LM95ZfUpA'
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+// Module-level session cache (persists during session, cleared on refresh)
+let sessionCache: Doctor[] | null = null
 
 const SPECIALTIES: Record<string, string> = {
-  '01': 'Médecin généraliste',
-  '03': 'Cardiologue',
-  '05': 'Dermatologue',
-  '06': 'Radiologue',
-  '07': 'Gynécologue',
-  '12': 'Pédiatre',
-  '15': 'Ophtalmologue',
-  '33': 'Psychiatre',
+  'all': 'Toutes specialites',
+  'Médecin généraliste': 'Medecin generaliste',
+  'Cardiologue': 'Cardiologue',
+  'Dermatologue et vénérologue': 'Dermatologue',
+  'Radiologue': 'Radiologue',
+  'Gynécologue / Obstétricien': 'Gynecologue',
+  'Pédiatre': 'Pediatre',
+  'Ophtalmologiste': 'Ophtalmologue',
+  'Psychiatre': 'Psychiatre',
 }
 
-// Polygone précis de la France métropolitaine
-const FRANCE_POLYGON: [number, number][] = [
-  // NORD - Dunkerque à frontière belge (PAS au-dessus de Lille dans la mer!)
-  [51.09, 2.15],  // Bray-Dunes (point le plus au nord)
-  [51.05, 2.55],  // Frontière belge côte
-  [50.95, 2.9],   // Vers Mouscron
-  [50.8, 3.15],   // Tournai
-  [50.5, 3.7],    // Frontière belge
-  [50.2, 4.2], [50.0, 4.5], [49.8, 4.9], [49.6, 5.4],
-  // Nord-Est - Ardennes - Lorraine - Luxembourg
-  [49.55, 5.85], [49.5, 6.35], [49.45, 6.55], [49.25, 6.75],
-  [49.15, 7.4], [49.05, 8.2],
-  // Alsace - frontière allemande
-  [48.95, 8.25], [48.55, 7.85], [48.05, 7.65], [47.6, 7.62],
-  // Jura - Suisse
-  [47.5, 7.15], [47.35, 6.95], [47.1, 6.7], [46.85, 6.45], [46.5, 6.25],
-  // Alpes - Suisse - Italie
-  [46.35, 6.85], [46.15, 7.05], [45.95, 7.15], [45.75, 7.05],
-  [45.45, 6.85], [45.15, 6.95], [44.85, 7.15], [44.45, 7.35], [44.15, 7.65],
-  // Côte d'Azur - Monaco - Menton
-  [43.85, 7.65], [43.75, 7.5], [43.65, 7.35], [43.5, 7.05], [43.35, 6.8],
-  // Provence - Méditerranée
-  [43.25, 6.6], [43.15, 6.35], [43.1, 5.85], [43.2, 5.35], [43.3, 4.95],
-  [43.35, 4.55], [43.4, 4.15], [43.25, 3.85], [43.1, 3.45], [42.95, 3.1],
-  // PYRENEES - frontière espagnole précise (reste côté français!)
-  [42.65, 3.05],  // Cap Béar
-  [42.45, 2.9],   // Cerbère - frontière
-  [42.42, 2.5],   // Pyrénées-Orientales
-  [42.42, 2.0],   // Andorre approche
-  [42.5, 1.75],   // Sud Andorre
-  [42.55, 1.45],  // Ariège
-  [42.7, 1.0],    // Haute montagne
-  [42.8, 0.5],    // Col du Somport
-  [42.85, 0.0],   // Pyrénées centrales
-  [42.95, -0.5],  // Pyrénées-Atlantiques
-  [43.1, -1.0],   // Approche côte
-  [43.25, -1.35], // Vers Hendaye
-  [43.35, -1.78], // Hendaye - frontière espagnole exacte
-  // Côte Atlantique - Pays Basque - Landes
-  [43.45, -1.6], [43.7, -1.5], [44.15, -1.2], [44.55, -1.2],
-  [44.95, -1.2], [45.35, -1.2], [45.65, -1.2],
-  // Vendée - Loire-Atlantique
-  [46.05, -1.3], [46.3, -1.55], [46.5, -1.85], [46.7, -2.15],
-  [46.95, -2.3], [47.15, -2.5],
-  // Bretagne sud
-  [47.3, -2.8], [47.45, -3.1], [47.6, -3.5], [47.7, -3.95],
-  [47.8, -4.45], [47.95, -4.7],
-  // Bretagne ouest - Finistère
-  [48.3, -4.8], [48.5, -4.75], [48.6, -4.5], [48.65, -4.15],
-  [48.6, -3.75], [48.7, -3.5], [48.75, -3.15], [48.65, -2.8],
-  // Bretagne nord - LANNION inclus
-  [48.6, -2.45], [48.65, -2.05],
-  [48.73, -1.8],  // Paimpol
-  [48.85, -1.55], // Au-dessus de Lannion / Côte de Granit Rose
-  [48.7, -1.4],   // Vers Saint-Malo
-  // MONT SAINT-MICHEL - baie précise
-  [48.68, -1.35], // Cancale
-  [48.65, -1.25], // Pointe du Grouin
-  // AVRANCHES à COUTANCES - côte ouest Cotentin sud
-  [48.72, -1.2],  // Baie MSM côté est
-  [48.78, -1.35], // Avranches
-  [48.9, -1.5],   // Granville
-  [49.0, -1.55],  // Coutances côte
-  [49.3, -1.65],  // Barneville-Carteret
-  [49.55, -1.85], // Cap de la Hague
-  [49.72, -1.95], // Pointe nord-ouest (Goury)
-  [49.7, -1.6],   // Cherbourg
-  [49.68, -1.25], // Barfleur
-  [49.5, -1.1],   // Utah Beach
-  [49.4, -0.9],   // Côte est Cotentin
-  [49.35, -0.55], // Baie des Veys
-  // LE HAVRE à DIEPPE - Côte d'Albâtre précise
-  [49.3, -0.2],   // Trouville
-  [49.44, 0.0],   // Honfleur
-  [49.52, 0.1],   // Le Havre
-  [49.55, 0.25],  // Cap de la Hève
-  [49.72, 0.35],  // Fécamp
-  [49.78, 0.55],  // Saint-Valery-en-Caux
-  [49.88, 0.85],  // Veules-les-Roses
-  [49.95, 1.1],   // Dieppe
-  [50.05, 1.38],  // Ault / Mers-les-Bains
-  [50.1, 1.55],   // Baie de Somme
-  // HAUT DE FRANCE - côte précise (pas dans la mer au nord!)
-  [50.35, 1.58],  // Berck
-  [50.55, 1.6],   // Le Touquet
-  [50.75, 1.6],   // Boulogne
-  [50.95, 1.85],  // Calais
-  [51.03, 2.1],   // Dunkerque
-  [51.09, 2.15],  // Retour au point de départ
-]
-
-// CORSE - contours précis (côte EST élargie)
-const CORSE_POLYGON: [number, number][] = [
-  // Cap Corse (nord)
-  [43.02, 9.38],  // Macinaggio
-  [42.98, 9.55],  // Pointe est Cap Corse (élargi)
-  [42.85, 9.58],  // Bastia approche (élargi)
-  [42.7, 9.55],   // Bastia sud (élargi)
-  // Côte est (élargie +0.05°)
-  [42.45, 9.6],   // Plaine orientale
-  [42.15, 9.55],  // Ghisonaccia
-  [41.85, 9.52],  // Porto-Vecchio nord
-  [41.6, 9.45],   // Porto-Vecchio
-  [41.4, 9.35],   // Bonifacio est
-  // Pointe sud
-  [41.35, 9.2],   // Capo Pertusato
-  [41.36, 9.0],   // Bonifacio ouest
-  // Côte ouest
-  [41.42, 8.78],  // Sartène sud
-  [41.58, 8.7],   // Propriano
-  [41.83, 8.65],  // Ajaccio sud
-  [41.92, 8.6],   // Ajaccio
-  [42.05, 8.58],  // Ajaccio nord
-  [42.25, 8.52],  // Sagone
-  [42.4, 8.48],   // Porto
-  [42.55, 8.52],  // Calvi sud
-  [42.58, 8.7],   // Calvi
-  [42.72, 8.8],   // Ile-Rousse
-  [42.85, 8.98],  // Saint-Florent
-  [42.96, 9.18],  // Cap Corse ouest
-  [43.02, 9.38],  // Retour
-]
-
-function isPointInPolygon(lat: number, lon: number, polygon: [number, number][]): boolean {
-  let inside = false
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const [yi, xi] = polygon[i]
-    const [yj, xj] = polygon[j]
-    if (((yi > lat) !== (yj > lat)) && (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi)) {
-      inside = !inside
-    }
-  }
-  return inside
-}
-
-function isInFrance(lat: number, lon: number): boolean {
-  return isPointInPolygon(lat, lon, FRANCE_POLYGON) || isPointInPolygon(lat, lon, CORSE_POLYGON)
-}
-
-// Couleur selon le temps (gradient fluide)
-function getColor(minutes: number): string {
-  if (minutes <= 5) return '#22c55e'   // vert
-  if (minutes <= 10) return '#84cc16'  // vert-jaune
-  if (minutes <= 15) return '#eab308'  // jaune
-  if (minutes <= 20) return '#f97316'  // orange
-  if (minutes <= 30) return '#ef4444'  // rouge
-  if (minutes <= 45) return '#dc2626'  // rouge foncé
-  if (minutes <= 60) return '#991b1b'  // rouge très foncé
-  return '#450a0a'                      // bordeaux
-}
-
-interface GridPoint {
+interface Doctor {
+  id: string
   lat: number
   lon: number
-  distances: Record<string, number>
-}
-
-// Cache des couleurs pré-calculées pour chaque valeur de minutes (0-120)
-const COLOR_CACHE: string[] = []
-for (let i = 0; i <= 120; i++) {
-  COLOR_CACHE[i] = getColor(i)
-}
-
-// Composant Canvas optimisé
-function CanvasGridLayer({
-  points,
-  specialty,
-  opacity
-}: {
-  points: GridPoint[]
   specialty: string
-  opacity: number
+}
+
+// Cache localStorage (24h)
+const CACHE_KEY = 'doktor_doctors_cache'
+const CACHE_DURATION = 24 * 60 * 60 * 1000
+
+interface CacheData {
+  timestamp: number
+  doctors: Doctor[]
+}
+
+function getCachedDoctors(): Doctor[] | null {
+  try {
+    const cached = localStorage.getItem(CACHE_KEY)
+    if (!cached) return null
+
+    const data: CacheData = JSON.parse(cached)
+    const age = Date.now() - data.timestamp
+
+    if (age > CACHE_DURATION) {
+      localStorage.removeItem(CACHE_KEY)
+      return null
+    }
+
+    return data.doctors
+  } catch {
+    return null
+  }
+}
+
+function setCachedDoctors(doctors: Doctor[]): void {
+  try {
+    const data: CacheData = {
+      timestamp: Date.now(),
+      doctors
+    }
+    localStorage.setItem(CACHE_KEY, JSON.stringify(data))
+  } catch (e) {
+    console.warn('Cache write failed:', e)
+  }
+}
+
+// Monochrome indigo gradient (from design system)
+// Dark indigo (high density) -> Light indigo -> White (low density)
+const HEAT_GRADIENT = {
+  0.0: '#FFFFFF',   // white - no doctors
+  0.2: '#F4F4F4',   // gray-50
+  0.4: '#D1CEFF',   // indigo-100 (tint)
+  0.6: '#8A83F2',   // indigo-300 (soft)
+  0.8: '#352CB8',   // indigo-500 (primary)
+  1.0: '#110C65',   // indigo-900 (strong)
+}
+
+// Composant Heatmap avec leaflet.heat
+function HeatmapLayer({
+  doctors,
+  radius,
+  blur,
+  maxIntensity
+}: {
+  doctors: Doctor[]
+  radius: number
+  blur: number
+  maxIntensity: number
 }) {
   const map = useMap()
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const frameRef = useRef<number>(0)
-  const isMovingRef = useRef(false)
-  const lastDrawRef = useRef(0)
+  const heatLayerRef = useRef<L.Layer | null>(null)
 
   useEffect(() => {
-    if (points.length === 0) return
-
-    // Créer le canvas
-    const canvas = document.createElement('canvas')
-    canvas.style.position = 'absolute'
-    canvas.style.pointerEvents = 'none'
-    canvas.style.zIndex = '400'
-    canvasRef.current = canvas
-
-    const pane = map.getPanes().overlayPane
-    if (pane) pane.appendChild(canvas)
-
-    // Pas de la grille: 5km en degrés
-    const STEP_LAT = 5 / 111
-
-    function draw(skipEvery = 1) {
-      if (!canvasRef.current) return
-      const ctx = canvasRef.current.getContext('2d')
-      if (!ctx) return
-
-      const size = map.getSize()
-      canvasRef.current.width = size.x
-      canvasRef.current.height = size.y
-
-      const topLeft = map.containerPointToLayerPoint([0, 0])
-      L.DomUtil.setPosition(canvasRef.current, topLeft)
-
-      const bounds = map.getBounds()
-      const margin = 0.05
-
-      ctx.globalAlpha = opacity
-
-      let drawn = 0
-      let idx = 0
-
-      for (const point of points) {
-        idx++
-        // Skip des points pendant le mouvement pour fluidité
-        if (skipEvery > 1 && idx % skipEvery !== 0) continue
-
-        // Culling rapide
-        if (point.lat < bounds.getSouth() - margin ||
-            point.lat > bounds.getNorth() + margin ||
-            point.lon < bounds.getWest() - margin ||
-            point.lon > bounds.getEast() + margin) {
-          continue
-        }
-
-        const minutes = point.distances[specialty]
-        if (minutes === undefined || minutes >= 500) continue
-
-        // Pas en longitude
-        const cosLat = Math.cos(point.lat * 0.01745329252) // PI/180 pré-calculé
-        const STEP_LON = 5 / (111 * cosLat)
-
-        // Coordonnées pixels
-        const nwPx = map.latLngToContainerPoint([point.lat + STEP_LAT * 0.5, point.lon - STEP_LON * 0.5])
-        const sePx = map.latLngToContainerPoint([point.lat - STEP_LAT * 0.5, point.lon + STEP_LON * 0.5])
-
-        // Rectangle avec léger overlap
-        const x = nwPx.x - 0.5
-        const y = nwPx.y - 0.5
-        const w = sePx.x - nwPx.x + 1
-        const h = sePx.y - nwPx.y + 1
-
-        // Couleur depuis le cache
-        const minIdx = Math.min(Math.round(minutes), 120)
-        ctx.fillStyle = COLOR_CACHE[minIdx]
-        ctx.fillRect(x, y, w, h)
-
-        drawn++
-      }
+    if (heatLayerRef.current) {
+      map.removeLayer(heatLayerRef.current)
     }
 
-    function drawFull() {
-      draw(1)
-      lastDrawRef.current = Date.now()
-    }
+    if (doctors.length === 0) return
 
-    function drawFast() {
-      // Pendant le mouvement, dessiner 1 point sur 2 pour fluidité
-      const now = Date.now()
-      if (now - lastDrawRef.current < 16) return // Max 60fps
-      draw(2)
-      lastDrawRef.current = now
-    }
+    const points: [number, number, number][] = doctors.map(d => [d.lat, d.lon, 1])
 
-    function onMoveStart() {
-      isMovingRef.current = true
-    }
+    const heatLayer = L.heatLayer(points, {
+      radius,
+      blur,
+      maxZoom: 10,
+      max: maxIntensity,
+      gradient: HEAT_GRADIENT,
+      minOpacity: 0.4,
+    })
 
-    function onMove() {
-      cancelAnimationFrame(frameRef.current)
-      frameRef.current = requestAnimationFrame(drawFast)
-    }
-
-    function onMoveEnd() {
-      isMovingRef.current = false
-      cancelAnimationFrame(frameRef.current)
-      frameRef.current = requestAnimationFrame(drawFull)
-    }
-
-    map.on('movestart', onMoveStart)
-    map.on('move', onMove)
-    map.on('moveend', onMoveEnd)
-    map.on('zoomend', drawFull)
-    map.on('resize', drawFull)
-
-    drawFull()
+    heatLayer.addTo(map)
+    heatLayerRef.current = heatLayer
 
     return () => {
-      cancelAnimationFrame(frameRef.current)
-      map.off('movestart', onMoveStart)
-      map.off('move', onMove)
-      map.off('moveend', onMoveEnd)
-      map.off('zoomend', drawFull)
-      map.off('resize', drawFull)
-      if (canvasRef.current?.parentNode) {
-        canvasRef.current.parentNode.removeChild(canvasRef.current)
+      if (heatLayerRef.current) {
+        map.removeLayer(heatLayerRef.current)
       }
     }
-  }, [map, points, specialty, opacity])
+  }, [map, doctors, radius, blur, maxIntensity])
 
   return null
 }
 
-// Info au survol
-function HoverInfo({ points, specialty }: { points: GridPoint[]; specialty: string }) {
-  const map = useMap()
-  const [info, setInfo] = useState<{ minutes: number } | null>(null)
+// Legend colors matching the gradient
+const LEGEND_COLORS = [
+  '#110C65',  // strong
+  '#352CB8',  // primary
+  '#8A83F2',  // soft
+  '#D1CEFF',  // tint
+  '#F4F4F4',  // gray
+  '#FFFFFF',  // white
+]
 
-  useEffect(() => {
-    const cellSize = 5 / 111
-
-    const onMouseMove = (e: L.LeafletMouseEvent) => {
-      const { lat, lng } = e.latlng
-      let found: GridPoint | null = null
-      let minDist = cellSize
-
-      for (const point of points) {
-        const dist = Math.max(Math.abs(point.lat - lat), Math.abs(point.lon - lng))
-        if (dist < minDist) {
-          minDist = dist
-          found = point
-        }
-      }
-
-      if (found && found.distances[specialty] < 500) {
-        setInfo({ minutes: found.distances[specialty] })
-      } else {
-        setInfo(null)
-      }
-    }
-
-    map.on('mousemove', onMouseMove)
-    return () => { map.off('mousemove', onMouseMove) }
-  }, [map, points, specialty])
-
-  if (!info) return null
-
+// Loading indicator component
+function LoadingOverlay({ status }: { status: string }) {
   return (
-    <div className="absolute top-24 right-4 bg-white/95 backdrop-blur-sm rounded-lg shadow-lg px-4 py-2 z-[1000]">
-      <div className="flex items-center gap-2">
-        <div
-          className="w-4 h-4 rounded"
-          style={{ backgroundColor: getColor(info.minutes) }}
-        />
-        <span className="font-semibold text-gray-800">
-          {info.minutes} min
-        </span>
+    <div style={{
+      position: 'absolute',
+      inset: 0,
+      backgroundColor: 'var(--surface-card)',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      zIndex: 'var(--z-modal)',
+    }}>
+      <div style={{ textAlign: 'center', padding: 'var(--space-4)' }}>
+        <svg width="32" height="32" viewBox="0 0 24 24" className="animate-spin" style={{ marginBottom: 'var(--space-4)' }}>
+          <circle cx="12" cy="12" r="9" fill="none" stroke="var(--border-default)" strokeWidth="3" />
+          <path d="M21 12a9 9 0 0 0-9-9" fill="none" stroke="var(--brand-primary)" strokeWidth="3" strokeLinecap="round" />
+        </svg>
+        <p style={{
+          fontSize: 'var(--text-base)',
+          fontWeight: 'var(--weight-medium)',
+          color: 'var(--text-primary)',
+          margin: 0,
+        }}>
+          {status}
+        </p>
       </div>
     </div>
   )
 }
 
+// Error overlay component
+function ErrorOverlay({ message }: { message: string }) {
+  return (
+    <div style={{
+      position: 'absolute',
+      inset: 0,
+      backgroundColor: 'var(--surface-card)',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      zIndex: 'var(--z-modal)',
+      padding: 'var(--space-4)',
+    }}>
+      <p style={{
+        fontSize: 'var(--text-base)',
+        fontWeight: 'var(--weight-medium)',
+        color: 'var(--text-error)',
+        textAlign: 'center',
+        margin: 0,
+      }}>
+        {message}
+      </p>
+    </div>
+  )
+}
+
 export default function CoverageMap() {
-  const [points, setPoints] = useState<GridPoint[]>([])
+  const [doctors, setDoctors] = useState<Doctor[]>([])
+  const [filteredDoctors, setFilteredDoctors] = useState<Doctor[]>([])
   const [loading, setLoading] = useState(true)
   const [loadingStatus, setLoadingStatus] = useState('')
-  const [selectedSpecialty, setSelectedSpecialty] = useState('01')
-  const [opacity, setOpacity] = useState(0.6)
+  const [selectedSpecialty, setSelectedSpecialty] = useState('all')
   const [error, setError] = useState<string | null>(null)
 
+  const radius = 5
+  const blur = 8
+  const maxIntensity = 3
+
+  // Charger tous les medecins geocodes
   useEffect(() => {
-    async function loadGrid() {
+    async function loadDoctors() {
       setLoading(true)
       setError(null)
 
+      // Check session cache first (fastest)
+      if (sessionCache && sessionCache.length > 0) {
+        console.log(`Loaded ${sessionCache.length} doctors from session cache`)
+        setDoctors(sessionCache)
+        setFilteredDoctors(sessionCache)
+        setLoading(false)
+        return
+      }
+
+      // Then check localStorage cache
+      const cached = getCachedDoctors()
+      if (cached && cached.length > 0) {
+        console.log(`Loaded ${cached.length} doctors from localStorage cache`)
+        setLoadingStatus('Chargement depuis le cache...')
+        sessionCache = cached // Store in session cache
+        setDoctors(cached)
+        setFilteredDoctors(cached)
+        setLoading(false)
+        return
+      }
+
       try {
-        setLoadingStatus('Comptage des points...')
+        setLoadingStatus('Comptage des medecins...')
+
         const { count } = await supabase
-          .from('coverage_grid')
+          .from('doctors')
           .select('*', { count: 'exact', head: true })
+          .not('lat', 'is', null)
 
         if (!count || count === 0) {
-          setError('Aucune donnée de couverture.')
+          setError('Aucun medecin geocode trouve.')
           setLoading(false)
           return
         }
 
-        setLoadingStatus(`Chargement de ${count.toLocaleString()} points...`)
+        setLoadingStatus(`Chargement de ${count.toLocaleString()} medecins...`)
 
-        // Charger TOUS les points avec batches plus petits pour éviter les limites Supabase
-        const allPoints: GridPoint[] = []
-        const batchSize = 1000  // Réduit pour éviter les limites
+        const allDoctors: Doctor[] = []
+        const batchSize = 1000
         let offset = 0
-        let consecutiveEmpty = 0
 
-        while (offset < count + batchSize) {
+        while (offset < count) {
           const { data, error: fetchError } = await supabase
-            .from('coverage_grid')
-            .select('lat, lon, distances')
+            .from('doctors')
+            .select('id, lat, lon, specialty')
+            .not('lat', 'is', null)
             .range(offset, offset + batchSize - 1)
 
           if (fetchError) {
-            console.error('Fetch error at offset', offset, fetchError)
+            console.error('Fetch error:', fetchError)
             break
           }
 
-          if (!data || data.length === 0) {
-            consecutiveEmpty++
-            if (consecutiveEmpty > 2) break  // Arrêter après 2 batches vides consécutifs
-            offset += batchSize
-            continue
-          }
+          if (!data || data.length === 0) break
 
-          consecutiveEmpty = 0
-          allPoints.push(...data)
+          allDoctors.push(...data)
           offset += batchSize
-          setLoadingStatus(`${allPoints.length.toLocaleString()} / ${count.toLocaleString()} points...`)
+          setLoadingStatus(`${allDoctors.length.toLocaleString()} / ${count.toLocaleString()} medecins...`)
         }
 
-        console.log(`Loaded ${allPoints.length} points from database (expected ${count})`)
-
-        // Filtrer les points en France (terre ferme uniquement)
-        const francePoints = allPoints.filter(p => isInFrance(p.lat, p.lon))
-        console.log(`After France filter: ${francePoints.length} points`)
-
-        setPoints(francePoints)
+        console.log(`Loaded ${allDoctors.length} doctors from Supabase`)
+        sessionCache = allDoctors // Store in session cache
+        setCachedDoctors(allDoctors)
+        setDoctors(allDoctors)
+        setFilteredDoctors(allDoctors)
 
       } catch (err) {
         console.error('Erreur:', err)
-        setError('Erreur de chargement des données')
+        setError('Erreur de chargement des donnees')
       }
 
       setLoading(false)
     }
 
-    loadGrid()
+    loadDoctors()
   }, [])
 
+  // Filtrer par specialite
+  useEffect(() => {
+    if (selectedSpecialty === 'all') {
+      setFilteredDoctors(doctors)
+    } else {
+      setFilteredDoctors(doctors.filter(d => d.specialty === selectedSpecialty))
+    }
+  }, [doctors, selectedSpecialty])
+
   return (
-    <div className="h-screen w-full flex flex-col">
-      {/* Header */}
-      <div className="bg-white shadow-md p-4 z-10">
-        <div className="max-w-7xl mx-auto flex items-center justify-between flex-wrap gap-4">
-          <div>
-            <h1 className="text-xl font-bold text-gray-800">
-              Couverture médicale en France
-            </h1>
-            <p className="text-sm text-gray-500">
-              Temps d'accès au médecin le plus proche
-            </p>
-          </div>
+    <div style={{ height: '100%', width: '100%', position: 'relative' }}>
+      {/* Loading overlay */}
+      {loading && <LoadingOverlay status={loadingStatus} />}
 
-          <div className="flex items-center gap-6">
-            <div className="flex items-center gap-2">
-              <label className="text-sm text-gray-600">Spécialité:</label>
-              <select
-                value={selectedSpecialty}
-                onChange={(e) => setSelectedSpecialty(e.target.value)}
-                className="border-2 border-blue-200 rounded-lg px-3 py-1.5 text-sm bg-white font-medium focus:border-blue-500 outline-none"
-              >
-                {Object.entries(SPECIALTIES).map(([code, name]) => (
-                  <option key={code} value={code}>{name}</option>
-                ))}
-              </select>
-            </div>
+      {/* Error overlay */}
+      {error && <ErrorOverlay message={error} />}
 
-            <div className="flex items-center gap-2">
-              <label className="text-sm text-gray-600">Opacité:</label>
-              <input
-                type="range"
-                min="0.2"
-                max="0.9"
-                step="0.05"
-                value={opacity}
-                onChange={(e) => setOpacity(parseFloat(e.target.value))}
-                className="w-24"
-              />
-              <span className="text-xs text-gray-500 w-8">{Math.round(opacity * 100)}%</span>
-            </div>
-          </div>
+      {/* Mobile logo + Stats badge - top center */}
+      <div className="coverage-top-badge" style={{
+        position: 'absolute',
+        top: 'var(--space-4)',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: 'var(--space-2)',
+        zIndex: 'var(--z-dropdown)',
+      }}>
+        {/* Logo badge - mobile only */}
+        <div className="coverage-logo" style={{
+          backgroundColor: 'var(--surface-card)',
+          padding: 'var(--space-2)',
+          borderRadius: 'var(--radius-full)',
+          boxShadow: 'var(--shadow-md)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: 'var(--brand-primary)',
+        }}>
+          <LogoSmall />
         </div>
+
+        {/* Stats badge */}
+        {!loading && filteredDoctors.length > 0 && (
+          <div style={{
+            backgroundColor: 'var(--surface-card)',
+            padding: 'var(--space-2) var(--space-4)',
+            borderRadius: 'var(--radius-full)',
+            boxShadow: 'var(--shadow-md)',
+          }}>
+            <span style={{
+              fontSize: 'var(--text-sm)',
+              fontWeight: 'var(--weight-semibold)',
+              color: 'var(--text-primary)',
+            }}>
+              {filteredDoctors.length.toLocaleString()} medecins
+            </span>
+          </div>
+        )}
       </div>
 
-      {/* Légende */}
-      <div className="absolute bottom-8 left-4 bg-white/95 backdrop-blur-sm rounded-xl shadow-xl p-4 z-[1000]">
-        <div className="text-sm font-bold mb-3 text-gray-800">Temps de trajet</div>
-        <div className="space-y-1">
-          {[
-            { min: 5, label: '< 5 min' },
-            { min: 10, label: '5-10 min' },
-            { min: 15, label: '10-15 min' },
-            { min: 25, label: '15-25 min' },
-            { min: 40, label: '25-40 min' },
-            { min: 60, label: '40-60 min' },
-            { min: 90, label: '> 1h' },
-          ].map(({ min, label }) => (
-            <div key={min} className="flex items-center gap-2 text-sm">
-              <div className="w-6 h-3.5 rounded-sm" style={{ backgroundColor: getColor(min) }} />
-              <span className="text-gray-600">{label}</span>
-            </div>
+      {/* Specialty filter - mobile: bottom left above nav, desktop: top left */}
+      <div className="coverage-filter" style={{
+        position: 'absolute',
+        zIndex: 'var(--z-dropdown)',
+        backgroundColor: 'var(--surface-card)',
+        borderRadius: 'var(--radius-md)',
+        boxShadow: 'var(--shadow-md)',
+        padding: 'var(--space-3)',
+      }}>
+        <label style={{
+          display: 'block',
+          fontSize: 'var(--text-xs)',
+          fontWeight: 'var(--weight-medium)',
+          color: 'var(--text-secondary)',
+          marginBottom: 'var(--space-2)',
+        }}>
+          Specialite
+        </label>
+        <select
+          value={selectedSpecialty}
+          onChange={(e) => setSelectedSpecialty(e.target.value)}
+          style={{
+            width: '100%',
+            minHeight: 'var(--touch-target)',
+            fontFamily: 'var(--font-sans)',
+            fontSize: 'var(--text-base)',
+            fontWeight: 'var(--weight-medium)',
+            padding: 'var(--space-2) var(--space-3)',
+            backgroundColor: 'var(--surface-muted)',
+            border: '1px solid var(--border-default)',
+            borderRadius: 'var(--radius-md)',
+            color: 'var(--text-primary)',
+            cursor: 'pointer',
+          }}
+        >
+          {Object.entries(SPECIALTIES).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+      </div>
+
+      {/* Legend - mobile: bottom center, desktop: bottom right */}
+      <div className="coverage-legend" style={{
+        position: 'absolute',
+        backgroundColor: 'var(--surface-card)',
+        borderRadius: 'var(--radius-md)',
+        boxShadow: 'var(--shadow-md)',
+        padding: 'var(--space-3)',
+        zIndex: 'var(--z-dropdown)',
+      }}>
+        <div style={{
+          fontSize: 'var(--text-xs)',
+          fontWeight: 'var(--weight-medium)',
+          color: 'var(--text-secondary)',
+          marginBottom: 'var(--space-2)',
+        }}>
+          Densite medicale
+        </div>
+        <div style={{ display: 'flex', height: '20px', borderRadius: 'var(--radius-sm)', overflow: 'hidden' }}>
+          {LEGEND_COLORS.map((color, i) => (
+            <div
+              key={i}
+              style={{
+                flex: 1,
+                backgroundColor: color,
+                boxShadow: color === '#FFFFFF' ? 'inset 0 0 0 1px var(--border-default)' : 'none',
+              }}
+            />
           ))}
         </div>
-      </div>
-
-      {/* Retour */}
-      <a
-        href="/"
-        className="absolute top-24 left-4 bg-white/95 backdrop-blur-sm rounded-lg shadow-lg px-4 py-2 z-[1000] text-sm font-medium text-blue-600 hover:bg-blue-50"
-      >
-        ← Recherche
-      </a>
-
-      {/* Stats */}
-      {!loading && points.length > 0 && (
-        <div className="absolute bottom-8 right-4 bg-white/95 backdrop-blur-sm rounded-lg shadow-lg px-4 py-2 z-[1000] text-sm text-gray-600">
-          {points.length.toLocaleString()} zones affichées
+        <div style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          fontSize: 'var(--text-xs)',
+          color: 'var(--text-secondary)',
+          marginTop: 'var(--space-1)',
+        }}>
+          <span>forte</span>
+          <span>faible</span>
         </div>
-      )}
-
-      {/* Carte */}
-      <div className="flex-1 relative">
-        {loading && (
-          <div className="absolute inset-0 bg-white flex items-center justify-center z-[1000]">
-            <div className="text-center">
-              <div className="animate-spin rounded-full h-12 w-12 border-4 border-blue-500 border-t-transparent mx-auto mb-4" />
-              <p className="text-gray-600 font-medium">{loadingStatus}</p>
-            </div>
-          </div>
-        )}
-
-        {error && (
-          <div className="absolute inset-0 bg-white flex items-center justify-center z-[1000]">
-            <p className="text-red-600 font-medium text-lg">{error}</p>
-          </div>
-        )}
-
-        <MapContainer
-          center={[46.603354, 1.888334]}
-          zoom={6}
-          className="h-full w-full"
-          scrollWheelZoom={true}
-          minZoom={5}
-          maxZoom={10}
-        >
-          <TileLayer
-            attribution='&copy; OpenStreetMap &copy; CartoDB'
-            url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-          />
-
-          {points.length > 0 && (
-            <>
-              <CanvasGridLayer points={points} specialty={selectedSpecialty} opacity={opacity} />
-              <HoverInfo points={points} specialty={selectedSpecialty} />
-            </>
-          )}
-        </MapContainer>
       </div>
+
+      <MapContainer
+        center={[46.603354, 1.888334]}
+        zoom={6}
+        style={{ height: '100%', width: '100%' }}
+        scrollWheelZoom={true}
+        zoomControl={false}
+        minZoom={5}
+        maxZoom={12}
+      >
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
+
+        {filteredDoctors.length > 0 && (
+          <HeatmapLayer
+            doctors={filteredDoctors}
+            radius={radius}
+            blur={blur}
+            maxIntensity={maxIntensity}
+          />
+        )}
+      </MapContainer>
+
+      {/* Responsive positioning CSS */}
+      <style jsx>{`
+        .coverage-filter {
+          left: var(--space-4);
+          right: var(--space-4);
+          bottom: calc(64px + var(--space-4) + env(safe-area-inset-bottom));
+          min-width: auto;
+        }
+        .coverage-legend {
+          display: none;
+        }
+        .coverage-logo {
+          display: flex;
+        }
+
+        @media (min-width: 768px) {
+          .coverage-filter {
+            left: var(--space-5);
+            right: auto;
+            top: var(--space-5);
+            bottom: auto;
+            min-width: 200px;
+          }
+          .coverage-legend {
+            display: block;
+            right: var(--space-5);
+            bottom: var(--space-5);
+            width: 180px;
+          }
+          .coverage-logo {
+            display: none;
+          }
+        }
+      `}</style>
     </div>
   )
 }

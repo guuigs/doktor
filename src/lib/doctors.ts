@@ -1,11 +1,12 @@
 import type { Feature, Polygon } from 'geojson'
 import { pointInPolygon } from './valhalla'
+import { supabase } from './supabase'
 
 export interface Doctor {
   id: string
   nom: string
+  prenom: string
   specialty: string
-  specialtyCode: string
   adresse: string
   codePostal: string
   ville: string
@@ -13,268 +14,144 @@ export interface Doctor {
   lon: number
   telephone?: string
   secteur?: string
-  carteVitale?: boolean
 }
 
 /**
- * Charge les données des médecins depuis le fichier JSON local
+ * Calcule la bounding box d'un polygone GeoJSON
  */
-export async function loadDoctors(): Promise<Doctor[]> {
-  try {
-    const response = await fetch('/data/doctors.json')
-    if (!response.ok) {
-      console.warn('Fichier doctors.json non trouvé, utilisation des données de démo')
-      return getDemoDoctors()
-    }
-    const data = await response.json()
-    // Si le fichier est vide, utiliser les données de démo
-    if (!data || data.length === 0) {
-      return getDemoDoctors()
-    }
-    return data
-  } catch {
-    console.warn('Erreur chargement médecins, utilisation des données de démo')
-    return getDemoDoctors()
+function getBoundingBox(polygon: Feature<Polygon>): { minLat: number; maxLat: number; minLon: number; maxLon: number } {
+  const coords = polygon.geometry.coordinates[0] // Premier anneau du polygone
+
+  let minLat = Infinity, maxLat = -Infinity
+  let minLon = Infinity, maxLon = -Infinity
+
+  for (const [lon, lat] of coords) {
+    if (lat < minLat) minLat = lat
+    if (lat > maxLat) maxLat = lat
+    if (lon < minLon) minLon = lon
+    if (lon > maxLon) maxLon = lon
   }
+
+  return { minLat, maxLat, minLon, maxLon }
 }
 
 /**
- * Filtre les médecins dans une zone isochrone et par spécialité
- * Utilise une comparaison directe avec le nom de la spécialité
+ * Récupère les médecins dans une zone isochrone depuis Supabase
+ * Utilise une bounding box pour le filtrage serveur + pointInPolygon côté client
+ * Pagination automatique pour récupérer TOUS les résultats
  */
+export async function fetchDoctorsInZone(
+  isochrone: Feature<Polygon>,
+  specialty: string
+): Promise<Doctor[]> {
+  // Calculer la bounding box
+  const bbox = getBoundingBox(isochrone)
+
+  // Pagination pour récupérer tous les résultats
+  const PAGE_SIZE = 1000
+  let allData: Array<{
+    id: number
+    nom: string
+    prenom: string
+    specialty: string
+    adresse: string | null
+    code_postal: string
+    ville: string
+    lat: number
+    lon: number
+    telephone: string | null
+    secteur: string | null
+  }> = []
+  let offset = 0
+  let hasMore = true
+
+  while (hasMore) {
+    let query = supabase
+      .from('doctors')
+      .select('id, nom, prenom, specialty, adresse, code_postal, ville, lat, lon, telephone, secteur')
+      .gt('lat', bbox.minLat)
+      .lt('lat', bbox.maxLat)
+      .gt('lon', bbox.minLon)
+      .lt('lon', bbox.maxLon)
+      .gt('lat', 0) // Exclure les échecs de géocodage
+      .range(offset, offset + PAGE_SIZE - 1)
+
+    // Filtre par spécialité si spécifié
+    if (specialty !== 'all') {
+      query = query.eq('specialty', specialty)
+    }
+
+    const { data, error } = await query
+
+    if (error) {
+      console.error('Erreur Supabase:', error)
+      break
+    }
+
+    if (!data || data.length === 0) {
+      hasMore = false
+    } else {
+      allData = allData.concat(data)
+      offset += PAGE_SIZE
+      hasMore = data.length === PAGE_SIZE // Continue si page complète
+    }
+  }
+
+  // Filtrage précis avec pointInPolygon
+  const doctorsInZone = allData.filter(doc =>
+    pointInPolygon(doc.lat, doc.lon, isochrone)
+  )
+
+  // Mapper vers l'interface Doctor
+  return doctorsInZone.map(doc => ({
+    id: String(doc.id),
+    nom: doc.nom,
+    prenom: doc.prenom,
+    specialty: doc.specialty,
+    adresse: doc.adresse || '',
+    codePostal: doc.code_postal,
+    ville: doc.ville,
+    lat: doc.lat,
+    lon: doc.lon,
+    telephone: doc.telephone || undefined,
+    secteur: doc.secteur || undefined,
+  }))
+}
+
+/**
+ * Récupère les spécialités disponibles depuis Supabase
+ */
+export async function fetchSpecialties(): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('doctors')
+    .select('specialty')
+    .gt('lat', 0)
+    .limit(1000)
+
+  if (error || !data) return []
+
+  // Extraire les spécialités uniques
+  const specialties = Array.from(new Set(data.map(d => d.specialty).filter(Boolean)))
+  return specialties.sort()
+}
+
+// === LEGACY: Fonctions gardées pour compatibilité (non utilisées) ===
+
+export async function loadDoctors(): Promise<Doctor[]> {
+  console.warn('loadDoctors() est déprécié, utilisez fetchDoctorsInZone()')
+  return []
+}
+
 export function filterDoctorsInZone(
   doctors: Doctor[],
   isochrone: Feature<Polygon>,
   specialty: string
 ): Doctor[] {
+  console.warn('filterDoctorsInZone() est déprécié, utilisez fetchDoctorsInZone()')
   return doctors.filter((doctor) => {
-    // Filtre par spécialité
-    if (specialty !== 'all') {
-      // Comparaison directe avec le label de spécialité du dataset
-      // Le specialty vient directement du FilterPanel qui utilise les mêmes labels
-      if (doctor.specialty !== specialty) {
-        return false
-      }
+    if (specialty !== 'all' && doctor.specialty !== specialty) {
+      return false
     }
-
-    // Filtre géographique
     return pointInPolygon(doctor.lat, doctor.lon, isochrone)
   })
-}
-
-/**
- * Récupère les statistiques par spécialité
- */
-export function getSpecialtyStats(doctors: Doctor[]): Record<string, number> {
-  const stats: Record<string, number> = {}
-  doctors.forEach(d => {
-    stats[d.specialty] = (stats[d.specialty] || 0) + 1
-  })
-  return stats
-}
-
-/**
- * Données de démonstration pour tester l'application
- * En attendant l'import du vrai dataset
- */
-function getDemoDoctors(): Doctor[] {
-  return [
-    // Paris centre - avec les vrais labels du dataset
-    {
-      id: '1',
-      nom: 'Dr Martin Dupont',
-      specialty: 'Médecin généraliste',
-      specialtyCode: '01',
-      adresse: '12 Rue de Rivoli',
-      codePostal: '75001',
-      ville: 'Paris',
-      lat: 48.8606,
-      lon: 2.3376,
-      telephone: '01 42 00 00 01',
-      secteur: 'Secteur 1 ou conventionné',
-      carteVitale: true,
-    },
-    {
-      id: '2',
-      nom: 'Dr Sophie Bernard',
-      specialty: 'Cardiologue',
-      specialtyCode: '03',
-      adresse: '45 Avenue de l\'Opéra',
-      codePostal: '75002',
-      ville: 'Paris',
-      lat: 48.8690,
-      lon: 2.3330,
-      telephone: '01 42 00 00 02',
-      secteur: 'Secteur 2',
-      carteVitale: true,
-    },
-    {
-      id: '3',
-      nom: 'Dr Pierre Lefebvre',
-      specialty: 'Dermatologue et vénérologue',
-      specialtyCode: '05',
-      adresse: '78 Boulevard Haussmann',
-      codePostal: '75008',
-      ville: 'Paris',
-      lat: 48.8738,
-      lon: 2.3160,
-      telephone: '01 42 00 00 03',
-      secteur: 'Secteur 1 ou conventionné',
-      carteVitale: true,
-    },
-    {
-      id: '4',
-      nom: 'Dr Marie Laurent',
-      specialty: 'Gynécologue / Obstétricien',
-      specialtyCode: '07',
-      adresse: '23 Rue de la Paix',
-      codePostal: '75002',
-      ville: 'Paris',
-      lat: 48.8680,
-      lon: 2.3290,
-      telephone: '01 42 00 00 04',
-      secteur: 'Secteur 2',
-      carteVitale: true,
-    },
-    {
-      id: '5',
-      nom: 'Dr Jean Moreau',
-      specialty: 'Ophtalmologiste',
-      specialtyCode: '15',
-      adresse: '56 Rue Saint-Honoré',
-      codePostal: '75001',
-      ville: 'Paris',
-      lat: 48.8630,
-      lon: 2.3420,
-      telephone: '01 42 00 00 05',
-      secteur: 'Secteur 1 ou conventionné',
-      carteVitale: true,
-    },
-    {
-      id: '6',
-      nom: 'Dr Claire Dubois',
-      specialty: 'Médecin généraliste',
-      specialtyCode: '01',
-      adresse: '15 Avenue de la République',
-      codePostal: '75011',
-      ville: 'Paris',
-      lat: 48.8640,
-      lon: 2.3810,
-      telephone: '01 42 00 00 06',
-      secteur: 'Secteur 1 ou conventionné',
-      carteVitale: true,
-    },
-    {
-      id: '7',
-      nom: 'Dr Antoine Petit',
-      specialty: 'Pédiatre',
-      specialtyCode: '12',
-      adresse: '89 Rue de Belleville',
-      codePostal: '75019',
-      ville: 'Paris',
-      lat: 48.8760,
-      lon: 2.3880,
-      telephone: '01 42 00 00 07',
-      secteur: 'Secteur 2',
-      carteVitale: true,
-    },
-    {
-      id: '8',
-      nom: 'Dr Isabelle Roux',
-      specialty: 'Radiologue',
-      specialtyCode: '06',
-      adresse: '34 Rue de Charonne',
-      codePostal: '75011',
-      ville: 'Paris',
-      lat: 48.8530,
-      lon: 2.3830,
-      telephone: '01 42 00 00 08',
-      secteur: 'Secteur 1 ou conventionné',
-      carteVitale: true,
-    },
-    {
-      id: '9',
-      nom: 'Dr François Blanc',
-      specialty: 'Psychiatre',
-      specialtyCode: '33',
-      adresse: '67 Boulevard Voltaire',
-      codePostal: '75011',
-      ville: 'Paris',
-      lat: 48.8580,
-      lon: 2.3700,
-      telephone: '01 42 00 00 09',
-      secteur: 'Secteur 2',
-      carteVitale: true,
-    },
-    {
-      id: '10',
-      nom: 'Dr Nathalie Martin',
-      specialty: 'Médecin généraliste',
-      specialtyCode: '01',
-      adresse: '12 Rue Oberkampf',
-      codePostal: '75011',
-      ville: 'Paris',
-      lat: 48.8660,
-      lon: 2.3680,
-      telephone: '01 42 00 00 10',
-      secteur: 'Secteur 1 ou conventionné',
-      carteVitale: true,
-    },
-    {
-      id: '11',
-      nom: 'Dr Philippe Girard',
-      specialty: 'Médecin généraliste',
-      specialtyCode: '01',
-      adresse: '25 Avenue Jean Jaurès',
-      codePostal: '93500',
-      ville: 'Pantin',
-      lat: 48.8930,
-      lon: 2.4020,
-      telephone: '01 48 00 00 11',
-      secteur: 'Secteur 1 ou conventionné',
-      carteVitale: true,
-    },
-    {
-      id: '12',
-      nom: 'Dr Catherine Leroy',
-      specialty: 'Cardiologue',
-      specialtyCode: '03',
-      adresse: '78 Rue de Paris',
-      codePostal: '93100',
-      ville: 'Montreuil',
-      lat: 48.8610,
-      lon: 2.4420,
-      telephone: '01 48 00 00 12',
-      secteur: 'Secteur 2',
-      carteVitale: true,
-    },
-    {
-      id: '13',
-      nom: 'Dr Oto-Rhino-Laryngologue',
-      specialty: 'Oto-Rhino-Laryngologue (ORL) et chirurgien cervico-facial',
-      specialtyCode: '11',
-      adresse: '45 Boulevard Saint-Germain',
-      codePostal: '75005',
-      ville: 'Paris',
-      lat: 48.8500,
-      lon: 2.3470,
-      telephone: '01 42 00 00 13',
-      secteur: 'Secteur 1 ou conventionné',
-      carteVitale: true,
-    },
-    {
-      id: '14',
-      nom: 'Dr Chirurgien Orthopédiste',
-      specialty: 'Chirurgien orthopédiste et traumatologue',
-      specialtyCode: '41',
-      adresse: '120 Avenue de France',
-      codePostal: '75013',
-      ville: 'Paris',
-      lat: 48.8310,
-      lon: 2.3750,
-      telephone: '01 42 00 00 14',
-      secteur: 'Secteur 2',
-      carteVitale: true,
-    },
-  ]
 }

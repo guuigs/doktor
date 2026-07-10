@@ -1,0 +1,18 @@
+/* Trouve ton Médecin — spacing tokens
+   Exact gap/padding values found in the source auto-layout frames.
+   Intentionally NOT a clean 4/8 grid — 2, 3, 6, 7 all appear as real values. */
+:root {
+  --space-1: 2px;
+  --space-2: 3px;
+  --space-3: 4px;
+  --space-4: 6px;
+  --space-5: 7px;
+  --space-6: 8px;
+  --space-7: 10px;
+  --space-8: 20px;
+
+  --radius-none: 0px;    /* nearly everything in this file is hard-cornered */
+  --radius-xs: 1px;      /* smallest icon swatch corner */
+  --radius-sm: 5px;      /* map marker card corner (medecin-dot) */
+  --radius-pill: 6px;    /* slider thumb */
+}

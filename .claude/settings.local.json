@@ -22,7 +22,12 @@
       "Bash(ls:*)",
       "Bash(netstat:*)",
       "Bash(findstr:*)",
-      "Bash(npm run dev:*)"
+      "Bash(npm run dev:*)",
+      "WebFetch(domain:adresse.data.gouv.fr)",
+      "WebFetch(domain:api-adresse.data.gouv.fr)",
+      "Bash(node:*)",
+      "Bash(npm run build:*)",
+      "WebFetch(domain:claude.ai)"
     ]
   },
   "enableAllProjectMcpServers": true,

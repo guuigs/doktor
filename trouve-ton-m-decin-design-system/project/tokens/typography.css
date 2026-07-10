@@ -1,0 +1,24 @@
+/* Trouve ton Médecin — typography tokens
+   Single family (Geist) used at two weights across the whole file.
+   Geist is a free Google Font — loaded below, no local file substitution needed. */
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@500;600&display=swap');
+
+:root {
+  --font-sans: 'Geist', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --weight-medium: 500;   /* default weight for nearly all UI text/labels */
+  --weight-semibold: 600; /* headings, nav labels, emphasis */
+
+  /* The file uses one constant tracking value everywhere */
+  --tracking-tight: -0.03em;
+
+  /* Type scale — exact sizes found in use, not a rounded 4/8 scale */
+  --text-2xs: 8px;   /* slider min/max labels */
+  --text-xs: 10px;   /* helper text, chip labels, footnotes */
+  --text-sm: 11px;   /* phone number */
+  --text-base: 12px; /* body/labels, section headers, "20min" pill */
+  --text-md: 14px;   /* header nav links */
+  --text-display: 80px; /* hero title only */
+
+  --leading-flat: 100%; /* every text style in the file uses 100% line-height */
+}

@@ -1,10 +1,16 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Doktor - Trouvez un médecin près de chez vous',
-  description: 'Localisez les professionnels de santé accessibles selon votre temps de trajet réel',
+  title: 'Trouve ton Medecin',
+  description: 'Trouvez un medecin accessible selon votre temps de trajet reel',
   manifest: '/manifest.json',
+}
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 1,
 }
 
 export default function RootLayout({
@@ -22,7 +28,7 @@ export default function RootLayout({
           crossOrigin=""
         />
       </head>
-      <body className="min-h-screen">{children}</body>
+      <body>{children}</body>
     </html>
   )
 }

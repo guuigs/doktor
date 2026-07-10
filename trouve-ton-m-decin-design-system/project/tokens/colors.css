@@ -1,0 +1,54 @@
+/* Trouve ton Médecin — color tokens
+   Values are exact transcriptions from the source Figma file — do not
+   round to nearest "nice" hex or snap to a public palette. */
+:root {
+  /* Base */
+  --color-black: #000000;
+  --color-white: #ffffff;
+
+  /* Neutrals (grayscale, used for surfaces / borders / muted text) */
+  --color-gray-50: #f4f4f4;   /* rgb(244,244,244) — input fill, unfilled slider track, unchecked checkbox */
+  --color-gray-200: #d9d9d9;  /* rgb(217,217,217) — hairline dividers, card borders */
+  --color-gray-300: #c0c0c0;  /* rgb(192,192,192) — placeholder text */
+  --color-gray-500: #727272;  /* rgb(114,114,114) — secondary/muted text */
+
+  /* Brand indigo scale */
+  --color-indigo-900: #110c65; /* rgb(17,12,101) — darkest, rare accent */
+  --color-indigo-600: #362cb8; /* rgb(54,44,184) — alt logo colorway */
+  --color-indigo-500: #352cb8; /* rgb(53,44,184) — PRIMARY brand color: buttons, active states, links, marker pins */
+  --color-indigo-300: #8a83f2; /* rgb(138,131,242) */
+  --color-indigo-100: #d1ceff; /* rgb(209,206,255) — tag/badge fill, marker card border, cluster fill */
+
+  /* Rare accent — seen once as a stroke; keep available, do not build new UI around it */
+  --color-violet-accent: #9747ff; /* rgb(151,71,255) */
+
+  /* Intentional addition: the source file has no error/negative state at all.
+     Derived in oklch to sit at the same lightness/chroma weight as --color-indigo-500
+     so it reads as part of the same system rather than a bolted-on framework red. */
+  --color-error: oklch(58% 0.19 27);
+  --color-error-tint: oklch(94% 0.03 27);
+
+  /* ---- Semantic aliases ---- */
+  --surface-page: var(--color-white);
+  --surface-muted: var(--color-gray-50);
+  --surface-card: var(--color-white);
+
+  --border-default: var(--color-gray-200);
+  --border-accent: var(--color-indigo-100);
+
+  --text-primary: var(--color-black);
+  --text-secondary: var(--color-gray-500);
+  --text-placeholder: var(--color-gray-300);
+  --text-on-brand: var(--color-white);
+
+  --brand-primary: var(--color-indigo-500);
+  --brand-primary-strong: var(--color-indigo-900);
+  --brand-primary-soft: var(--color-indigo-300);
+  --brand-primary-tint: var(--color-indigo-100);
+
+  --link-color: var(--brand-primary);
+  --link-color-hover: var(--brand-primary-strong);
+
+  --text-error: var(--color-error);
+  --surface-error-tint: var(--color-error-tint);
+}

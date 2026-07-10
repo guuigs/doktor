@@ -1,0 +1,57 @@
+<!-- @dsCard group="Components" viewport="700x520" name="Forms — Search & Filter" subtitle="Intentional additions: transport button, search input states, geolocate, specialty dropdown" -->
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../../styles.css" />
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script src="../../_ds_bundle.js"></script>
+<style>
+  body { margin: 0; padding: 16px; font-family: var(--font-sans); background: var(--surface-muted); }
+  .grid { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+  .lbl { font-size: 10px; color: var(--text-secondary); margin-bottom: 6px; }
+  .col { background: #fff; padding: 12px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { TransportButton, SearchInput, GeolocationButton, SpecialtyDropdown } = window.TrouveTonMDecinDesignSystem_d8f744;
+function App() {
+  const [open, setOpen] = React.useState(true);
+  return (
+    <div className="grid">
+      <div className="col">
+        <div className="lbl">TransportButton</div>
+        <div style={{ display: 'flex', gap: 12 }}>
+          <TransportButton label="A pied" />
+          <TransportButton label="Vélo" />
+          <TransportButton label="Voiture" active />
+        </div>
+      </div>
+      <div className="col" style={{ width: 240 }}>
+        <div className="lbl">SearchInput</div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <SearchInput state="empty" />
+          <SearchInput state="typing" value="12 rue" suggestions={["12 rue de Rivoli, Paris", "12 rue Rivoli, Lyon"]} />
+          <SearchInput state="loading" value="12 rue de Rivoli" />
+          <SearchInput state="filled" value="12 Rue de Rivoli, 75004 Paris" />
+        </div>
+      </div>
+      <div className="col">
+        <div className="lbl">GeolocationButton</div>
+        <GeolocationButton />
+      </div>
+      <div className="col" style={{ width: 300 }}>
+        <div className="lbl">SpecialtyDropdown (alternate to FilterPanel's checkbox grid)</div>
+        <SpecialtyDropdown open={open} onToggle={() => setOpen(!open)} selected="cardiologue" />
+      </div>
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
